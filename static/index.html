@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>svg_creator — screenshot to SVG</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="nav">
+  <span class="brand"><span class="glyph" aria-hidden="true">◆</span> svg_creator</span>
+  <span class="mute">Screenshot → clean vector logo</span>
+</header>
+
+<main class="layout">
+  <section class="card controls" aria-labelledby="src-h">
+    <p class="eyebrow" id="src-h">Source</p>
+    <label id="drop" class="drop" for="file">
+      <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp">
+      <strong>Drop an image here</strong>
+      <span>or <u>choose from your device</u> · or paste with Ctrl+V</span>
+      <span class="mute small">PNG, JPEG, WebP, GIF, BMP · up to 15 MB</span>
+    </label>
+
+    <p class="eyebrow">Settings</p>
+    <form id="opts" class="opts">
+      <label for="colors">Colours <output id="colors-out">1</output></label>
+      <input type="range" id="colors" min="1" max="8" value="1" aria-describedby="colors-hint">
+      <p id="colors-hint" class="mute hint">1 = single colour. Set to the number of colours in the logo, not counting the background.</p>
+
+      <fieldset id="mono" class="opts">
+      <legend class="sr-only">Single-colour settings</legend>
+      <div class="row">
+        <label for="threshold">Threshold <output id="threshold-out">auto</output></label>
+        <label class="check"><input type="checkbox" id="threshold-auto" checked> Auto</label>
+      </div>
+      <input type="range" id="threshold" min="0" max="255" value="128" disabled>
+
+      <label for="invert">Logo is</label>
+      <select id="invert">
+        <option value="auto">Detect automatically</option>
+        <option value="false">Darker than background</option>
+        <option value="true">Lighter than background</option>
+      </select>
+
+      <div class="row">
+        <label for="color">Fill colour</label>
+        <label class="check"><input type="checkbox" id="color-auto" checked> From image</label>
+      </div>
+      <input type="color" id="color" value="#111111" disabled>
+      </fieldset>
+
+      <label for="speckle">Ignore specks under <output id="speckle-out">20</output> px</label>
+      <input type="range" id="speckle" min="0" max="200" value="20">
+
+      <label for="scale">Smoothing <output id="scale-out">4</output>×</label>
+      <input type="range" id="scale" min="1" max="8" value="4">
+
+      <label class="check"><input type="checkbox" id="crop" checked> Crop to logo</label>
+
+      <label for="label">Accessible name</label>
+      <input type="text" id="label" value="Logo" maxlength="100">
+    </form>
+  </section>
+
+  <section class="previews">
+    <div class="card">
+      <p class="eyebrow">Original</p>
+      <div class="stage"><img id="orig" alt="Uploaded image" hidden><p id="orig-empty" class="mute">No image yet</p></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <p class="eyebrow">SVG</p>
+        <div class="seg" role="group" aria-label="Preview background">
+          <button type="button" data-bg="light" aria-pressed="true">Light</button>
+          <button type="button" data-bg="dark" aria-pressed="false">Dark</button>
+          <button type="button" data-bg="checker" aria-pressed="false">Grid</button>
+        </div>
+      </div>
+      <div id="result-stage" class="stage bg-light"><img id="result" alt="Traced SVG preview" hidden><p id="result-empty" class="mute">Your vector appears here</p></div>
+      <div class="row actions">
+        <span class="meta">
+          <span id="swatches" class="swatches" aria-label="Colours in the SVG"></span>
+          <span id="status" class="mute small" role="status" aria-live="polite"></span>
+        </span>
+        <span>
+          <button type="button" id="copy" class="btn btn-outline" disabled>Copy SVG</button>
+          <button type="button" id="download" class="btn btn-primary" disabled>Download SVG</button>
+        </span>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

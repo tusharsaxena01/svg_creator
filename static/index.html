@@ -4,14 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>svg_creator — screenshot to SVG</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob: data:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="/app.css">
-<script src="/app.js" defer></script>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
 </head>
 <body>
 <header class="nav">
   <span class="brand"><span class="glyph" aria-hidden="true">◆</span> svg_creator</span>
-  <span class="mute">Screenshot → clean vector logo</span>
+  <span class="mute">Screenshot → clean vector logo · runs entirely in your browser</span>
 </header>
 
 <main class="layout">

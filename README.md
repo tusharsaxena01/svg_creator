@@ -6,15 +6,34 @@ Turn a screenshot of a flat logo or icon (one colour or several) into a clean SV
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
-## Web UI
+## Web app (runs entirely in the browser)
+
+The page runs `svg_creator.py` itself in [Pyodide](https://pyodide.org)
+(CPython on WebAssembly) inside a Web Worker. Images never leave the device;
+the deployed site loads nothing from third parties.
 
 ```sh
-.venv/bin/python server.py            # then open http://127.0.0.1:8000
+.venv/bin/python build.py                          # -> dist/ (~18 MB, vendors Pyodide)
+python3 -m http.server 8000 -b 127.0.0.1 -d dist   # open http://127.0.0.1:8000
 ```
 
 Choose an image, drag-and-drop it anywhere on the page, or paste a screenshot
-(Ctrl+V). Settings re-trace live; download or copy the SVG. The server listens
-on 127.0.0.1 only and never stores uploads (max 15 MB, PNG/JPEG/WebP/GIF/BMP).
+(Ctrl+V). Settings re-trace live; download or copy the SVG. First visit downloads
+~17 MB (cached afterwards).
+
+`build.py` pins every vendored file (Pyodide 314.0.8, numpy, Pillow, potracer)
+by sha256; a changed download fails the build. Upgrade notes are in its docstring.
+
+### Deploy to GitHub Pages
+
+`.github/workflows/pages.yml` runs the tests (native and inside Pyodide), builds
+`dist/` and deploys it on every push to `main`. One-time setup: repo Settings ->
+Pages -> Source: **GitHub Actions**. Paths are relative, so it works under
+`https://<user>.github.io/<repo>/`.
+
+Note: GitHub Pages can't send HTTP headers, so the CSP is a `<meta>` tag
+(`frame-ancestors` can't be set that way; the page holds no secrets, so
+framing is low-risk).
 
 ## Command line
 
@@ -38,4 +57,4 @@ Limits: flat colours only (gradients and photos band into N steps); text becomes
 outlines. Higher-resolution input gives better curves. Ask for more colours than
 the logo has and an edge shade may become its own layer: lower N.
 
-Tests: `.venv/bin/python -m unittest -v`
+Tests: `.venv/bin/python -m unittest -v`, then `python build.py && node test_pyodide.mjs`.

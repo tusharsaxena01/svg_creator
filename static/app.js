@@ -1,9 +1,10 @@
 "use strict";
-const MAX_BYTES = 15 * 1024 * 1024; // mirrors server.py MAX_UPLOAD_BYTES
+const MAX_BYTES = 15 * 1024 * 1024;
 const TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"];
 const $ = (id) => document.getElementById(id);
 
-let file = null, fileName = "logo", svgText = "", origUrl = null, svgUrl = null, inflight = null, timer = null;
+let file = null, fileName = "logo", svgText = "", origUrl = null, svgUrl = null, timer = null;
+let engineReady = false, engineFailed = false, busy = false, queued = false, jobId = 0;
 
 function setStatus(msg, kind = "") {
   $("status").textContent = msg;
@@ -15,6 +16,32 @@ function show(img, empty, url) {
   img.hidden = false;
   empty.hidden = true;
 }
+
+// Tracing runs in Pyodide inside a worker (see worker.js); the image never leaves this device.
+const worker = new Worker("worker.js", { type: "module" });
+setStatus("Loading tracing engine (first visit downloads ~17 MB)…", "busy");
+worker.onmessage = ({ data }) => {
+  if (data.ready) {
+    engineReady = true;
+    if (!busy) setStatus(file ? "" : "Ready — add an image.");
+    return;
+  }
+  if (data.fatal) {
+    engineFailed = true;
+    console.error("engine failed to load:", data.fatal);
+    return setStatus("The tracing engine failed to load. Check your connection and reload.", "error");
+  }
+  busy = false;
+  if (queued) return run(); // settings changed meanwhile: only the latest result matters
+  if (data.error) return setStatus(data.error, "error");
+  render(data.svg);
+};
+worker.onerror = (e) => {
+  console.error(e);
+  engineFailed = true;
+  busy = false;
+  setStatus("The tracing engine crashed. Reload the page to try again.", "error");
+};
 
 function load(f) {
   if (!f) return;
@@ -28,61 +55,58 @@ function load(f) {
   run();
 }
 
-function query() {
+function options() {
   const multi = $("colors").value !== "1";
-  const p = new URLSearchParams({
-    colors: $("colors").value,
-    invert: multi ? "auto" : $("invert").value,
-    speckle: $("speckle").value,
-    scale: $("scale").value,
+  const o = {
+    colors: +$("colors").value,
+    speckle: +$("speckle").value,
+    scale: +$("scale").value,
     crop: $("crop").checked,
     label: $("label").value,
-  });
-  if (!multi && !$("threshold-auto").checked) p.set("threshold", $("threshold").value);
-  if (!multi && !$("color-auto").checked) p.set("color", $("color").value);
-  return p;
+  };
+  if (!multi) {
+    if ($("invert").value !== "auto") o.invert = $("invert").value === "true";
+    if (!$("threshold-auto").checked) o.threshold = +$("threshold").value;
+    if (!$("color-auto").checked) o.color = $("color").value;
+  }
+  return o;
 }
 
 async function run() {
   if (!file) return;
-  inflight?.abort(); // only the latest settings matter
-  const ctl = (inflight = new AbortController());
-  setStatus("Tracing…", "busy");
+  if (engineFailed) return setStatus("The tracing engine isn't available. Reload the page to try again.", "error");
+  if (busy) { queued = true; return; } // Python is synchronous: queue, don't pile up jobs
+  busy = true;
+  queued = false;
+  setStatus(engineReady ? "Tracing…" : "Loading tracing engine…", "busy");
   try {
-    const res = await fetch("/api/trace?" + query(), {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
-      body: file,
-      signal: ctl.signal,
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || `Server error (${res.status})`);
-    }
-    svgText = await res.text();
-    if (svgUrl) URL.revokeObjectURL(svgUrl);
-    // Shown via <img>, so any script inside an SVG could never run.
-    svgUrl = URL.createObjectURL(new Blob([svgText], { type: "image/svg+xml" }));
-    show($("result"), $("result-empty"), svgUrl);
-    const paths = (svgText.match(/M/g) || []).length;
-    const fills = [...svgText.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1]);
-    $("swatches").replaceChildren(...fills.map((c) => {
-      const el = document.createElement("span");
-      el.className = "swatch";
-      el.style.background = c; // regex-validated hex; CSSOM writes are CSP-safe
-      el.title = c;
-      el.setAttribute("role", "img");
-      el.setAttribute("aria-label", c);
-      return el;
-    }));
-    setStatus(`${(svgText.length / 1024).toFixed(1)} KB · ${fills.length} colour${fills.length === 1 ? "" : "s"} · ${paths} shapes`);
-    $("copy").disabled = $("download").disabled = false;
+    const bytes = await file.arrayBuffer();
+    worker.postMessage({ id: ++jobId, bytes, opts: options() }, [bytes]);
   } catch (e) {
-    if (e.name === "AbortError") return;
-    setStatus(e.message === "Failed to fetch" ? "Can't reach the local server — is server.py running?" : e.message, "error");
-  } finally {
-    if (inflight === ctl) inflight = null;
+    busy = false;
+    setStatus("Couldn't read that file.", "error");
   }
+}
+
+function render(svg) {
+  svgText = svg;
+  if (svgUrl) URL.revokeObjectURL(svgUrl);
+  // Shown via <img>, so any script inside an SVG could never run.
+  svgUrl = URL.createObjectURL(new Blob([svgText], { type: "image/svg+xml" }));
+  show($("result"), $("result-empty"), svgUrl);
+  const paths = (svgText.match(/M/g) || []).length;
+  const fills = [...svgText.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1]);
+  $("swatches").replaceChildren(...fills.map((c) => {
+    const el = document.createElement("span");
+    el.className = "swatch";
+    el.style.background = c; // regex-validated hex; CSSOM writes are CSP-safe
+    el.title = c;
+    el.setAttribute("role", "img");
+    el.setAttribute("aria-label", c);
+    return el;
+  }));
+  setStatus(`${(svgText.length / 1024).toFixed(1)} KB · ${fills.length} colour${fills.length === 1 ? "" : "s"} · ${paths} shapes`);
+  $("copy").disabled = $("download").disabled = false;
 }
 
 function rerun() {
